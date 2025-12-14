@@ -1,0 +1,75 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "typesafe-context"
+version = "0.1.0"
+description = "Type-safe context engineering for AI-native workflows"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+    { name = "Matthew Long", email = "matthew@yonedaai.com" },
+]
+keywords = [
+    "llm",
+    "type-safety",
+    "pydantic",
+    "instructor",
+    "ai-agents",
+    "context-engineering",
+    "prompt-engineering",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "pydantic>=2.0",
+    "instructor>=1.0",
+    "anthropic>=0.18",
+    "openai>=1.0",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.21",
+    "black>=23.0",
+    "ruff>=0.1",
+    "mypy>=1.0",
+]
+contextfs = [
+    "mcp>=0.1",
+]
+all = [
+    "typesafe-context[dev,contextfs]",
+]
+
+[project.urls]
+Homepage = "https://github.com/MagnetonIO/typesafe-context"
+Documentation = "https://github.com/MagnetonIO/typesafe-context#readme"
+Repository = "https://github.com/MagnetonIO/typesafe-context"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/typesafe_context"]
+
+[tool.black]
+line-length = 88
+target-version = ["py310", "py311", "py312"]
+
+[tool.ruff]
+line-length = 88
+select = ["E", "F", "I", "N", "W"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true

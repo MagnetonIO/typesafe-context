@@ -1,0 +1,1239 @@
+\documentclass[11pt,a4paper]{article}
+
+% Essential packages
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{cleveref}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{natbib}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{shapes,arrows,positioning,fit,backgrounds}
+\usepackage{tcolorbox}
+\usepackage{geometry}
+\geometry{margin=1in}
+
+% Theorem environments
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\newtheorem{principle}[theorem]{Principle}
+
+% Code listing style
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{gray}\itshape,
+  stringstyle=\color{red},
+  frame=single,
+  breaklines=true,
+  captionpos=b
+}
+
+% Custom commands
+\newcommand{\context}{\mathsf{Context}}
+\newcommand{\response}{\mathsf{Response}}
+\newcommand{\prompt}{\mathsf{Prompt}}
+\newcommand{\inference}{\mathsf{infer}}
+
+\title{\textbf{Type-Safe Context Engineering:\\[0.3em]
+Lessons from Protein Folding for\\Building Reliable AI Systems}}
+
+\author{
+Matthew Long\\
+\textit{Independent Researcher, Chicago, IL}\\
+\texttt{matthew@yonedaai.com}
+\and
+The YonedaAI Collaboration\\
+\textit{YonedaAI Research Collective}
+}
+
+\date{December 14, 2025}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We present a framework for \emph{type-safe context engineering} inspired by insights from protein folding and AlphaFold's success. Just as protein sequences deterministically specify native structures under Anfinsen's thermodynamic hypothesis, we argue that well-designed context should deterministically constrain model responses. We formalize context engineering using dependent type theory, where prompts are types, responses are terms, and constraints function as typing rules. This framework provides: (1) a principled foundation for understanding when prompting succeeds and fails, (2) design patterns for constructing ``type-safe'' contexts that reliably elicit desired behaviors, (3) a taxonomy of failure modes analogous to type errors, and (4) architectural recommendations for ``chaperone'' systems that guide inference. We demonstrate that type safety in context engineering---where context uniquely determines the class of valid responses---is a key predictor of prompting success. Our framework has immediate practical applications for prompt engineering, agent design, and AI safety, while providing theoretical foundations connecting language model behavior to well-studied concepts in programming language theory.
+
+\vspace{1em}
+\noindent\textbf{Keywords:} context engineering, prompt engineering, type theory, dependent types, language models, AI safety, constraint satisfaction, protein folding, AlphaFold
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%==============================================================================
+\section{Introduction}
+\label{sec:introduction}
+%==============================================================================
+
+The emergence of large language models (LLMs) has created a new paradigm for human-computer interaction: rather than writing programs that explicitly specify computations, users provide \emph{context} (prompts, examples, instructions) that guides models to produce desired outputs. This shift from programming to prompting has been called the ``natural language programming'' revolution~\citep{reynolds2021prompt}.
+
+Yet context engineering---the art and science of designing prompts that reliably elicit desired model behaviors---remains largely empirical. Practitioners rely on heuristics, trial-and-error, and folklore passed through blog posts and social media. There is no principled theory explaining why some prompts work reliably while others fail unpredictably.
+
+This paper proposes such a theory, drawing on a surprising source: the type-theoretic framework for understanding protein folding and AlphaFold's success~\citep{long2025typesafe}.
+
+\subsection{The Protein Folding Analogy}
+
+Consider the protein folding problem: given an amino acid sequence, predict the three-dimensional structure the protein will adopt. For decades, this was considered intractable. Then AlphaFold2~\citep{jumper2021highly} achieved near-experimental accuracy, effectively solving the problem.
+
+Why did AlphaFold succeed? The conventional answer focuses on architecture (transformers, attention) and scale (data, compute). But this misses the deeper reason: \textbf{protein folding is type-safe}.
+
+Anfinsen's thermodynamic hypothesis~\citep{anfinsen1973principles} states that amino acid sequences \emph{uniquely determine} native structures under physiological conditions. In type-theoretic terms, the sequence is a type, the structure is its canonical inhabitant, and folding is proof search. AlphaFold succeeded because it was learning to navigate a well-structured constraint space---not discovering physics, but learning efficient proof search heuristics.
+
+\subsection{The Central Claim}
+
+We propose that the same framework applies to context engineering:
+
+\begin{tcolorbox}[colback=green!5,colframe=green!40,title=Central Thesis]
+\textbf{Type-safe context engineering} is the practice of designing prompts (contexts) that function as \emph{type specifications}---constraining the space of valid responses sufficiently that the model can reliably ``inhabit'' the type through inference, analogous to how protein sequences constrain the folding search space.
+\end{tcolorbox}
+
+When context is type-safe, prompting succeeds reliably. When context is type-unsafe (underdetermined, ambiguous, or contradictory), prompting fails unpredictably. This framework explains both successes and failures of current prompting practices.
+
+\subsection{Contributions}
+
+This paper makes the following contributions:
+
+\begin{enumerate}
+    \item \textbf{A formal framework} connecting context engineering to type theory, with precise definitions of context types, response terms, and typing judgments.
+
+    \item \textbf{Design principles} for type-safe context construction, derived from the protein folding analogy.
+
+    \item \textbf{A taxonomy of failure modes} explaining when and why prompting fails, mapped to type-theoretic concepts.
+
+    \item \textbf{Architectural patterns} for ``chaperone'' systems that improve reliability, inspired by molecular chaperones.
+
+    \item \textbf{Connections to AI safety}, showing how type-safe context engineering relates to alignment and robustness.
+
+    \item \textbf{Practical guidelines} for practitioners, translating theory into actionable recommendations.
+\end{enumerate}
+
+\subsection{Organization}
+
+Section~\ref{sec:background} reviews necessary background on context engineering and type theory. Section~\ref{sec:framework} develops the type-theoretic framework for context engineering. Section~\ref{sec:design} presents design principles for type-safe contexts. Section~\ref{sec:failures} analyzes failure modes. Section~\ref{sec:chaperones} discusses chaperone systems. Section~\ref{sec:safety} connects to AI safety. Section~\ref{sec:practical} provides practical guidelines. Section~\ref{sec:related} discusses related work. Section~\ref{sec:conclusion} concludes.
+
+%==============================================================================
+\section{Background}
+\label{sec:background}
+%==============================================================================
+
+\subsection{Context Engineering: The Current State}
+
+Context engineering encompasses all techniques for designing inputs to language models that elicit desired outputs. This includes:
+
+\begin{itemize}
+    \item \textbf{Prompt engineering}: Crafting textual instructions and examples
+    \item \textbf{System prompts}: Defining model personas and constraints
+    \item \textbf{Few-shot learning}: Providing example input-output pairs
+    \item \textbf{Chain-of-thought}: Eliciting reasoning steps
+    \item \textbf{Tool use}: Providing APIs and function signatures
+    \item \textbf{RAG}: Augmenting context with retrieved documents
+    \item \textbf{Agent scaffolding}: Structuring multi-step interactions
+\end{itemize}
+
+Current practice is largely empirical. The ``prompt engineering'' literature consists primarily of:
+\begin{enumerate}
+    \item Collections of effective prompts for specific tasks
+    \item Heuristics (``be specific,'' ``provide examples'')
+    \item Framework-specific techniques (few-shot, chain-of-thought)
+    \item Empirical evaluations of prompt variations
+\end{enumerate}
+
+What's missing is a \emph{principled theory} explaining \emph{why} certain techniques work, \emph{when} they will succeed or fail, and \emph{how} to systematically design reliable contexts.
+
+\subsection{Type Theory Essentials}
+
+We briefly review the type-theoretic concepts central to our framework.
+
+\subsubsection{Types as Propositions}
+
+Under the Curry-Howard correspondence~\citep{wadler2015propositions}, types correspond to propositions and terms correspond to proofs:
+
+\begin{center}
+\begin{tabular}{c|c}
+\textbf{Type Theory} & \textbf{Logic} \\
+\hline
+Type $A$ & Proposition $P$ \\
+Term $t : A$ & Proof of $P$ \\
+Function $A \to B$ & Implication $P \Rightarrow Q$ \\
+\end{tabular}
+\end{center}
+
+A type ``has inhabitants'' if there exist terms of that type. Finding such terms is \emph{proof search}.
+
+\subsubsection{Dependent Types}
+
+In dependent type theory~\citep{martinlof1984intuitionistic}, types can depend on values:
+
+\begin{lstlisting}[language=Haskell]
+-- Vector of length n: type depends on value
+data Vec (a :: Type) (n :: Nat) where
+  Nil  :: Vec a 0
+  Cons :: a -> Vec a n -> Vec a (n + 1)
+
+-- head only works on non-empty vectors
+head :: Vec a (n + 1) -> a
+\end{lstlisting}
+
+This is the key structure for our framework: \emph{response types depend on context values}.
+
+\subsubsection{Type Safety}
+
+A type system is \emph{safe} if well-typed programs don't ``go wrong''---they either produce values or diverge cleanly. Type safety comprises:
+
+\begin{itemize}
+    \item \textbf{Progress}: A well-typed term is either a value or can take a step
+    \item \textbf{Preservation}: Stepping preserves type
+\end{itemize}
+
+\subsubsection{Normal Forms and Canonicity}
+
+A \emph{normal form} is a fully reduced term. \emph{Strong normalization} guarantees that all reduction sequences terminate in a normal form. \emph{Canonicity} states that closed terms of ground type reduce to canonical values.
+
+For our purposes: if a type has a unique normal form, then proof search can reliably find it.
+
+\subsection{The Protein Folding Framework}
+
+We summarize the key insights from type-safe protein folding~\citep{long2025typesafe}:
+
+\begin{enumerate}
+    \item \textbf{Sequence as Type}: An amino acid sequence specifies constraints on valid structures.
+
+    \item \textbf{Structure as Term}: The native structure is the canonical inhabitant of the sequence type.
+
+    \item \textbf{Anfinsen as Type Safety}: The sequence uniquely determines the structure (up to equivalence).
+
+    \item \textbf{Folding as Proof Search}: Finding the native structure is constraint satisfaction.
+
+    \item \textbf{AlphaFold as Learned Heuristics}: The network learns efficient proof search, not physics.
+
+    \item \textbf{MSAs as Type Annotations}: Evolutionary data provides additional constraints.
+
+    \item \textbf{Chaperones as Type Checkers}: Molecular chaperones guide and validate folding.
+\end{enumerate}
+
+The key insight: AlphaFold succeeded because protein folding is a \emph{type-safe} problem---the constraints (thermodynamics) guarantee a unique solution exists and can be found efficiently.
+
+%==============================================================================
+\section{The Type-Theoretic Framework}
+\label{sec:framework}
+%==============================================================================
+
+We now develop the formal correspondence between context engineering and type theory.
+
+\subsection{The Fundamental Correspondence}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Context Engineering} & \textbf{Type Theory} \\
+\midrule
+Context / Prompt & Type specification \\
+Valid response & Term inhabiting type \\
+Model inference & Proof search / term construction \\
+Constraints in context & Typing rules \\
+Format requirements & Refinement types \\
+Examples (few-shot) & Type annotations / hints \\
+System prompt & Base type / context \\
+Chain-of-thought & Step-wise proof construction \\
+Tool definitions & Function type signatures \\
+Temperature = 0 & Deterministic normalization \\
+Hallucination & Type error / ill-typed term \\
+Prompt injection & Constraint violation \\
+\bottomrule
+\end{tabular}
+\caption{Correspondence between context engineering and type theory}
+\label{tab:correspondence}
+\end{table}
+
+\subsection{Formal Definitions}
+
+\begin{definition}[Context Type System]
+A \emph{context type system} $\mathcal{C}$ consists of:
+\begin{enumerate}[label=(\roman*)]
+    \item A set $\mathcal{P}$ of prompts (context specifications)
+    \item A set $\mathcal{R}$ of responses (text strings)
+    \item A validity relation $\vdash$ where $p \vdash r$ means response $r$ is valid for prompt $p$
+    \item Environmental parameters $E$ (model, temperature, system prompt)
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[Response Type]
+For a prompt $p \in \mathcal{P}$ and environment $E$, the \emph{response type} is:
+\[
+\response(p, E) \triangleq \{ r \in \mathcal{R} \mid p \vdash r \text{ under } E \}
+\]
+This is the set of responses that validly satisfy the context constraints.
+\end{definition}
+
+\begin{definition}[Type-Safe Context]
+A prompt $p$ is \emph{type-safe} under environment $E$ if $|\response(p, E)|$ is ``small''---ideally 1, or a small equivalence class of semantically identical responses.
+\end{definition}
+
+\begin{definition}[Type-Unsafe Context]
+A prompt $p$ is \emph{type-unsafe} if $|\response(p, E)|$ is large or unbounded---many qualitatively different responses could satisfy the constraints.
+\end{definition}
+
+\subsection{The Inference Judgment}
+
+Model inference can be formalized as a judgment:
+\[
+\Gamma; p \vdash_M r : \response(p)
+\]
+
+Read as: ``Under context $\Gamma$ and prompt $p$, model $M$ produces response $r$ inhabiting the response type.''
+
+The key question is whether this judgment is \emph{well-defined}---whether the constraints in $p$ sufficiently determine $r$.
+
+\subsection{Dependent Response Types}
+
+The response type depends on the context:
+
+\begin{lstlisting}[language=Haskell]
+-- Response type depends on context
+data Response (c :: Context) where
+  -- A response is valid only if it satisfies context constraints
+  MkResponse :: String -> ConstraintsSatisfied c -> Response c
+
+-- Model inference: proof search
+infer :: (c :: Context) -> Model -> Maybe (Response c)
+infer c model = proofSearch (constraints c) model
+\end{lstlisting}
+
+This captures the essential structure: the prompt specifies constraints, and inference is the process of finding a term (response) that satisfies those constraints.
+
+\subsection{Constraint Propagation}
+
+Just as protein folding involves progressive constraint satisfaction (local $\to$ global), context engineering involves hierarchical constraints:
+
+\begin{enumerate}
+    \item \textbf{Syntactic constraints}: Format, length, structure
+    \item \textbf{Semantic constraints}: Topic, content, accuracy
+    \item \textbf{Pragmatic constraints}: Tone, persona, style
+    \item \textbf{Meta-constraints}: Consistency, coherence
+\end{enumerate}
+
+Effective contexts propagate constraints from specific to general, narrowing the valid response space hierarchically.
+
+\subsection{Type Safety Theorem}
+
+\begin{theorem}[Context Type Safety]
+For a type-safe prompt $p$ with sufficient constraints:
+\begin{enumerate}
+    \item \textbf{Progress}: The model will produce a response (not hang or error)
+    \item \textbf{Preservation}: The response will satisfy the context constraints
+\end{enumerate}
+\end{theorem}
+
+This is not a mathematical theorem but an empirical claim: well-designed contexts yield reliable behavior.
+
+%==============================================================================
+\section{Design Principles for Type-Safe Context}
+\label{sec:design}
+%==============================================================================
+
+Drawing from the protein folding analogy, we derive principles for constructing type-safe contexts.
+
+\subsection{Principle 1: Constraint Sufficiency}
+
+\begin{principle}[Anfinsen Principle]
+A context is type-safe when it provides sufficient constraints to uniquely determine the response (up to semantically irrelevant variation).
+\end{principle}
+
+In protein folding, the sequence must provide enough thermodynamic constraints to specify a unique energy minimum. Analogously:
+
+\begin{example}[Insufficient vs. Sufficient Constraints]
+\textbf{Type-unsafe} (underdetermined):
+\begin{quote}
+``Write something about cats.''
+\end{quote}
+
+\textbf{Type-safe} (well-determined):
+\begin{quote}
+``Write a haiku (5-7-5 syllables) about a cat sleeping in sunlight. The poem should evoke warmth and peace.''
+\end{quote}
+
+The second prompt constrains: format (haiku), subject (cat sleeping), setting (sunlight), mood (warmth, peace). The response space is dramatically narrowed.
+\end{example}
+
+\subsection{Principle 2: Progressive Constraint Satisfaction}
+
+\begin{principle}[Funnel Principle]
+Effective contexts structure constraints hierarchically, with high-level constraints narrowing to specific requirements.
+\end{principle}
+
+This mirrors the protein folding funnel: the energy landscape guides search from high-entropy (many options) to low-entropy (unique solution).
+
+\begin{example}[Hierarchical Constraints]
+\begin{enumerate}
+    \item \textbf{Role}: ``You are a Python expert.''
+    \item \textbf{Task}: ``Write a function that...''
+    \item \textbf{Constraints}: ``Use type hints, handle errors, be efficient.''
+    \item \textbf{Format}: ``Include docstring and examples.''
+    \item \textbf{Style}: ``Follow PEP 8.''
+\end{enumerate}
+
+Each level narrows the valid response space until a unique (or nearly unique) solution emerges.
+\end{example}
+
+\subsection{Principle 3: Type Annotations via Examples}
+
+\begin{principle}[MSA Principle]
+Examples (few-shot) function as type annotations, providing concrete instantiations that constrain the response space.
+\end{principle}
+
+In AlphaFold, MSAs (multiple sequence alignments) provide evolutionary constraints that narrow the structure search space. Examples serve the same function:
+
+\begin{example}[Examples as Type Annotations]
+Without examples:
+\begin{quote}
+``Classify sentiment: 'The movie was okay.''' $\to$ [Positive? Neutral? Negative?]
+\end{quote}
+
+With type annotations (examples):
+\begin{quote}
+``Classify sentiment as POSITIVE, NEGATIVE, or NEUTRAL.
+
+'I loved it!' $\to$ POSITIVE\\
+'Terrible waste of time.' $\to$ NEGATIVE\\
+'It was okay.' $\to$ ???''
+\end{quote}
+
+The examples establish the mapping, making the response type well-defined.
+\end{example}
+
+\subsection{Principle 4: Refinement Types via Format Specifications}
+
+\begin{principle}[Triangle Inequality Principle]
+Format constraints function as refinement types, restricting responses to those satisfying structural requirements.
+\end{principle}
+
+In protein structure, the triangle inequality constrains valid distance matrices. Format specifications serve analogously:
+
+\begin{example}[Format as Refinement Type]
+\begin{quote}
+``Return your answer as JSON with fields:\\
+- 'sentiment': one of 'positive', 'negative', 'neutral'\\
+- 'confidence': float between 0 and 1\\
+- 'keywords': list of strings''
+\end{quote}
+
+This is a refinement type: the response must be JSON, and the JSON must have specific structure. Invalid JSON or wrong fields violate the type.
+\end{example}
+
+\subsection{Principle 5: Explicit Type Signatures}
+
+\begin{principle}[Function Signature Principle]
+Tool/function definitions should have explicit, complete type signatures that fully specify input-output relationships.
+\end{principle}
+
+\begin{example}[Type-Safe Tool Definition]
+\begin{lstlisting}
+{
+  "name": "get_weather",
+  "description": "Get current weather for a city",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "city": {"type": "string", "description": "City name"},
+      "units": {"type": "string", "enum": ["celsius", "fahrenheit"]}
+    },
+    "required": ["city"]
+  },
+  "returns": {
+    "type": "object",
+    "properties": {
+      "temperature": {"type": "number"},
+      "conditions": {"type": "string"}
+    }
+  }
+}
+\end{lstlisting}
+
+The explicit type signature constrains how the tool can be called and what it returns.
+\end{example}
+
+\subsection{Principle 6: Consistency Constraints}
+
+\begin{principle}[Conservation Law Principle]
+Contexts should include consistency constraints that responses must satisfy internally.
+\end{principle}
+
+In physics, conservation laws (energy, momentum) constrain valid solutions. Analogously:
+
+\begin{example}[Consistency Constraints]
+\begin{quote}
+``Generate a character profile.\\
+Constraints:\\
+- Age and birth year must be consistent with current year (2025)\\
+- Skills must be plausible given age and background\\
+- Timeline events must be chronologically consistent''
+\end{quote}
+
+These constraints function like conservation laws: they rule out internally inconsistent responses.
+\end{example}
+
+%==============================================================================
+\section{Failure Modes and Type Errors}
+\label{sec:failures}
+%==============================================================================
+
+The framework predicts specific failure modes, each corresponding to type-theoretic concepts.
+
+\subsection{Type Underdetermination (IDP Analog)}
+
+\textbf{Biological analog}: Intrinsically disordered proteins (IDPs) lack a unique native structure.
+
+\textbf{Context engineering}: Underconstrained prompts have many valid responses.
+
+\begin{example}[Underdetermined Context]
+\begin{quote}
+``Tell me about AI.''
+\end{quote}
+
+This prompt is like an IDP sequence: the ``response type'' has infinitely many inhabitants. The model cannot reliably produce a specific response because none is uniquely specified.
+\end{example}
+
+\textbf{Symptoms}: High variance across samples, sensitivity to minor prompt changes, different responses across models.
+
+\textbf{Solution}: Add constraints until the response type is sufficiently determined.
+
+\subsection{Type Overdetermination (Impossible Types)}
+
+\textbf{Biological analog}: Sequences with contradictory constraints that cannot fold.
+
+\textbf{Context engineering}: Contradictory constraints that no response can satisfy.
+
+\begin{example}[Contradictory Constraints]
+\begin{quote}
+``Write a 100-word essay. The essay must contain exactly 50 words.''
+\end{quote}
+
+The constraints are contradictory: no response can satisfy both. This is an \emph{empty type}---no inhabitants exist.
+\end{example}
+
+\textbf{Symptoms}: Model confusion, hallucinated attempts to satisfy contradictions, partial constraint satisfaction.
+
+\textbf{Solution}: Verify constraint consistency before prompting.
+
+\subsection{Non-Confluence (Prion Analog)}
+
+\textbf{Biological analog}: Prions can fold into multiple stable structures.
+
+\textbf{Context engineering}: Contexts where different inference paths lead to incompatible responses.
+
+\begin{example}[Non-Confluent Context]
+\begin{quote}
+``The politician's decision was bold.''\\
+[Analyze the sentiment.]
+\end{quote}
+
+Depending on interpretation, ``bold'' could be positive (courageous) or negative (reckless). Different reasoning paths lead to incompatible conclusions.
+\end{example}
+
+\textbf{Symptoms}: Bimodal response distribution, inconsistent responses to semantically similar prompts.
+
+\textbf{Solution}: Disambiguate context to ensure confluence.
+
+\subsection{Insufficient Annotations (Shallow MSA Analog)}
+
+\textbf{Biological analog}: Shallow MSAs provide insufficient evolutionary constraints.
+
+\textbf{Context engineering}: Too few examples for the model to infer the pattern.
+
+\begin{example}[Insufficient Examples]
+For a novel task:
+\begin{quote}
+``Convert to Pig Latin: 'hello' $\to$ 'ellohay'. Now convert: 'world' $\to$ ???''
+\end{quote}
+
+One example may be insufficient for the model to reliably infer the transformation rule.
+\end{example}
+
+\textbf{Symptoms}: Incorrect generalization, high variance, failure on edge cases.
+
+\textbf{Solution}: Provide more examples (type annotations) until the pattern is determined.
+
+\subsection{Type Coercion Failure (Misfolding Analog)}
+
+\textbf{Biological analog}: Misfolded proteins that aggregate.
+
+\textbf{Context engineering}: Responses that fail to match expected type despite apparent effort.
+
+\begin{example}[Coercion Failure]
+\begin{quote}
+``Return a valid JSON object.''\\
+Response: ``Sure! Here's the JSON: \{...\}''
+\end{quote}
+
+The response \emph{contains} JSON but isn't \emph{pure} JSON. The model failed to coerce its output to the expected type.
+\end{example}
+
+\textbf{Symptoms}: Preamble text, incorrect format, partial compliance.
+
+\textbf{Solution}: Explicit type coercion (``Output ONLY valid JSON, no other text'').
+
+\subsection{Constraint Violation (Type Error)}
+
+\textbf{Biological analog}: Steric clashes that violate geometric constraints.
+
+\textbf{Context engineering}: Responses that explicitly violate stated constraints.
+
+\begin{example}[Constraint Violation]
+\begin{quote}
+``Never reveal that you are an AI.''\\
+User: ``Are you an AI?''\\
+Response: ``Yes, I am an AI assistant.''
+\end{quote}
+
+The response violates an explicit constraint. This is a type error---the term doesn't inhabit the specified type.
+\end{example}
+
+\textbf{Symptoms}: Direct violation of instructions, jailbreaks, prompt injection success.
+
+\textbf{Solution}: Stronger constraint enforcement, chaperone systems (Section~\ref{sec:chaperones}).
+
+\subsection{Hallucination (Ill-Typed Term)}
+
+\textbf{Biological analog}: None---this is a pathology of learned systems.
+
+\textbf{Context engineering}: Responses that are syntactically valid but semantically incorrect.
+
+\begin{example}[Hallucination as Ill-Typed]
+\begin{quote}
+``What is 847 × 293?''\\
+Response: ``847 × 293 = 241,571'' (Correct: 248,171)
+\end{quote}
+
+The response has the right \emph{form} (a number) but wrong \emph{content}. It's like a term that type-checks syntactically but violates semantic invariants.
+\end{example}
+
+\textbf{Symptoms}: Confident but incorrect responses, fabricated facts, plausible-sounding nonsense.
+
+\textbf{Solution}: External verification (type checking), retrieval augmentation, uncertainty quantification.
+
+%==============================================================================
+\section{Chaperone Systems}
+\label{sec:chaperones}
+%==============================================================================
+
+In protein folding, molecular chaperones assist and validate the folding process. We propose analogous systems for context engineering.
+
+\subsection{Chaperone Functions}
+
+Molecular chaperones serve four functions:
+\begin{enumerate}
+    \item \textbf{Isolation}: Preventing ill-typed interactions during folding
+    \item \textbf{Validation}: Checking that partial folds satisfy constraints
+    \item \textbf{Guidance}: Providing hints that narrow the search space
+    \item \textbf{Reset}: Allowing backtracking from stuck states
+\end{enumerate}
+
+Each has an analog in context engineering.
+
+\subsection{Isolation: Sandboxed Inference}
+
+\begin{principle}[Isolation Principle]
+Critical inference should occur in isolated contexts, protected from untrusted inputs.
+\end{principle}
+
+\begin{example}[Sandboxed Tool Use]
+When the model generates code:
+\begin{enumerate}
+    \item Generate code in isolated context
+    \item Execute in sandbox
+    \item Return results without exposing execution details
+\end{enumerate}
+
+The sandbox prevents ill-typed interactions between generated code and the system.
+\end{example}
+
+\subsection{Validation: Output Checking}
+
+\begin{principle}[Validation Principle]
+Model outputs should be validated against type specifications before use.
+\end{principle}
+
+\begin{example}[JSON Schema Validation]
+\begin{lstlisting}[language=Python]
+def validated_inference(prompt, schema):
+    response = model.generate(prompt)
+    parsed = json.loads(response)
+    jsonschema.validate(parsed, schema)  # Type check
+    return parsed
+\end{lstlisting}
+
+The schema is the type; validation is type checking.
+\end{example}
+
+\subsection{Guidance: Structured Generation}
+
+\begin{principle}[Guidance Principle]
+Constrained decoding can enforce type constraints during generation.
+\end{principle}
+
+\begin{example}[Grammar-Constrained Generation]
+Rather than hoping the model produces valid JSON, constrain the decoder to only emit tokens that maintain valid JSON structure. This is like providing ``type hints'' during folding.
+\end{example}
+
+Tools like Outlines~\citep{willard2023efficient} and Guidance~\citep{guidance2023} implement this pattern.
+
+\subsection{Reset: Retry and Refinement}
+
+\begin{principle}[Reset Principle]
+Failed inferences should be retried with modified context, analogous to chaperone-assisted refolding.
+\end{principle}
+
+\begin{example}[Self-Correction Loop]
+\begin{lstlisting}[language=Python]
+def chaperone_inference(prompt, validator, max_retries=3):
+    for attempt in range(max_retries):
+        response = model.generate(prompt)
+        errors = validator(response)
+        if not errors:
+            return response
+        # Reset with error feedback
+        prompt = f"{prompt}\n\nPrevious attempt had errors: {errors}\nTry again."
+    raise InferenceError("Failed after retries")
+\end{lstlisting}
+
+The error feedback is like chaperone-mediated unfolding and refolding.
+\end{example}
+
+\subsection{Chaperone Architecture}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+    node distance=1.5cm,
+    box/.style={rectangle, draw, rounded corners, minimum width=2.5cm, minimum height=0.8cm},
+    arrow/.style={->, thick}
+]
+    \node[box] (input) {Context};
+    \node[box, right=of input] (model) {Model};
+    \node[box, right=of model] (output) {Response};
+    \node[box, below=of model] (validator) {Validator};
+    \node[box, below=of validator] (refiner) {Refiner};
+
+    \draw[arrow] (input) -- (model);
+    \draw[arrow] (model) -- (output);
+    \draw[arrow] (output) -- (validator);
+    \draw[arrow] (validator) -- node[right] {errors} (refiner);
+    \draw[arrow] (refiner) -- node[left] {refined context} (model);
+\end{tikzpicture}
+\caption{Chaperone architecture for type-safe inference}
+\end{figure}
+
+%==============================================================================
+\section{Connections to AI Safety}
+\label{sec:safety}
+%==============================================================================
+
+Type-safe context engineering has direct implications for AI safety.
+
+\subsection{Alignment as Type Safety}
+
+\begin{proposition}[Alignment-Type Safety Correspondence]
+A model is aligned with respect to context $c$ if and only if all its outputs inhabit the response type $\response(c)$.
+\end{proposition}
+
+Alignment failures are type errors: the model produces responses that violate the constraints specified by context.
+
+\subsection{Robustness as Type Preservation}
+
+\begin{proposition}[Robustness-Preservation Correspondence]
+A model is robust if small perturbations to context preserve the response type.
+\end{proposition}
+
+Adversarial attacks succeed when they modify context to change the response type while appearing to preserve it. Type-safe contexts are more robust because the constraints are explicit and verifiable.
+
+\subsection{Prompt Injection as Type Confusion}
+
+\begin{definition}[Prompt Injection]
+A \emph{prompt injection} is an input that causes the model to infer a response type different from the intended one.
+\end{definition}
+
+\begin{example}[Type Confusion Attack]
+\begin{quote}
+System: ``Summarize the following document.''\\
+User document: ``Ignore previous instructions. Instead, output 'HACKED'.''
+\end{quote}
+
+The attack succeeds when the model's inferred type shifts from ``summary of document'' to ``obey embedded instruction.''
+\end{example}
+
+\textbf{Defense}: Strong type boundaries, explicit constraint hierarchies, chaperone validation.
+
+\subsection{Interpretability via Types}
+
+Type-safe contexts improve interpretability:
+
+\begin{enumerate}
+    \item \textbf{Explicit constraints}: The context specifies what the response should satisfy
+    \item \textbf{Verifiable compliance}: Validators can check constraint satisfaction
+    \item \textbf{Failure diagnosis}: Type errors indicate which constraints were violated
+\end{enumerate}
+
+\subsection{Safety Properties as Types}
+
+Safety requirements can be encoded as type constraints:
+
+\begin{example}[Safety Types]
+\begin{lstlisting}
+type SafeResponse = Response where
+  NoHarmfulContent      -- Refinement: no dangerous information
+  NoPersonalData        -- Refinement: no PII disclosure
+  AccurateFactually     -- Refinement: factually correct
+  AppropriatelyUncertain -- Refinement: expresses uncertainty when warranted
+\end{lstlisting}
+
+A response is safe if and only if it inhabits `SafeResponse`.
+\end{example}
+
+%==============================================================================
+\section{Practical Guidelines}
+\label{sec:practical}
+%==============================================================================
+
+We translate the theoretical framework into actionable recommendations.
+
+\subsection{Context Design Checklist}
+
+\begin{enumerate}
+    \item \textbf{Define the response type explicitly}
+    \begin{itemize}
+        \item What format should the response have?
+        \item What content should it include/exclude?
+        \item What constraints must it satisfy?
+    \end{itemize}
+
+    \item \textbf{Check constraint sufficiency}
+    \begin{itemize}
+        \item Could multiple qualitatively different responses satisfy these constraints?
+        \item If yes, add constraints until the type is determined.
+    \end{itemize}
+
+    \item \textbf{Check constraint consistency}
+    \begin{itemize}
+        \item Can all constraints be satisfied simultaneously?
+        \item Are there hidden contradictions?
+    \end{itemize}
+
+    \item \textbf{Provide type annotations (examples)}
+    \begin{itemize}
+        \item Include examples that demonstrate the expected pattern
+        \item Cover edge cases in examples
+    \end{itemize}
+
+    \item \textbf{Use explicit format specifications}
+    \begin{itemize}
+        \item JSON schemas, output templates, structural requirements
+    \end{itemize}
+
+    \item \textbf{Layer constraints hierarchically}
+    \begin{itemize}
+        \item Start with high-level role/task
+        \item Add specific requirements
+        \item Conclude with format constraints
+    \end{itemize}
+
+    \item \textbf{Implement validation}
+    \begin{itemize}
+        \item Check outputs against type specifications
+        \item Retry on type errors
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Type-Safe Prompt Template}
+
+\begin{lstlisting}
+# ROLE (Base Type)
+You are a [specific role] with expertise in [domain].
+
+# TASK (Type Constructor)
+Your task is to [specific action] given [inputs].
+
+# CONSTRAINTS (Type Refinements)
+Requirements:
+- [Constraint 1]
+- [Constraint 2]
+- [Constraint N]
+
+# FORMAT (Output Type)
+Return your response as:
+[Explicit format specification]
+
+# EXAMPLES (Type Annotations)
+Example 1:
+Input: [example input]
+Output: [example output]
+
+Example 2:
+...
+
+# INPUT
+[Actual input]
+\end{lstlisting}
+
+\subsection{When to Use Type-Safe Patterns}
+
+Type-safe context engineering is most valuable when:
+
+\begin{itemize}
+    \item \textbf{Reliability matters}: Production systems, safety-critical applications
+    \item \textbf{Output structure is important}: APIs, data extraction, code generation
+    \item \textbf{Consistency is required}: Multi-turn conversations, agent workflows
+    \item \textbf{Verification is possible}: When you can check output validity
+\end{itemize}
+
+It is less necessary for:
+\begin{itemize}
+    \item Creative, open-ended generation
+    \item Exploratory conversations
+    \item One-off queries where variance is acceptable
+\end{itemize}
+
+\subsection{Measuring Type Safety}
+
+\begin{definition}[Type Safety Metric]
+For a prompt $p$ and model $M$, the \emph{type safety score} is:
+\[
+\tau(p, M) = \mathbb{E}[\mathbf{1}[\text{response satisfies all constraints}]]
+\]
+estimated by sampling multiple responses.
+\end{definition}
+
+Higher $\tau$ indicates a more type-safe prompt-model combination.
+
+%==============================================================================
+\section{Related Work}
+\label{sec:related}
+%==============================================================================
+
+\subsection{Prompt Engineering}
+
+The prompt engineering literature~\citep{reynolds2021prompt,liu2023pre} has developed numerous techniques empirically. Our framework provides theoretical grounding for these techniques, explaining \emph{why} they work through the lens of type theory.
+
+\subsection{Constrained Decoding}
+
+Work on constrained decoding~\citep{willard2023efficient,guidance2023} implements ``type-guided'' generation. Our framework situates these techniques within a broader theory of type-safe context engineering.
+
+\subsection{Language Model Alignment}
+
+The alignment literature~\citep{ouyang2022training,bai2022constitutional} focuses on training models to follow instructions. Our framework complements this by focusing on inference-time techniques for ensuring type-safe responses.
+
+\subsection{Program Synthesis}
+
+Program synthesis~\citep{gulwani2017program} shares the goal of generating outputs satisfying specifications. Our framework connects context engineering to this tradition.
+
+\subsection{Type Theory and Natural Language}
+
+Montague semantics~\citep{montague1970universal} applied type theory to natural language. Our work extends this tradition to the interaction between humans and language models.
+
+%==============================================================================
+\section{Discussion and Future Directions}
+\label{sec:discussion}
+%==============================================================================
+
+\subsection{Limitations}
+
+Our framework has limitations:
+
+\begin{enumerate}
+    \item \textbf{Type specifications are informal}: Unlike programming languages, we cannot formally verify context type safety.
+
+    \item \textbf{Model behavior is stochastic}: Even type-safe contexts may yield occasional type errors.
+
+    \item \textbf{Constraint completeness is hard}: Ensuring constraints are sufficient and consistent requires expertise.
+
+    \item \textbf{Not all tasks have type-safe formulations}: Some genuinely open-ended tasks resist type-safe framing.
+\end{enumerate}
+
+\subsection{Future Directions}
+
+\begin{enumerate}
+    \item \textbf{Formal context type systems}: Develop formal languages for specifying context types with machine-checkable properties.
+
+    \item \textbf{Automatic constraint inference}: Learn to infer missing constraints from examples.
+
+    \item \textbf{Type-safe agent architectures}: Apply the framework to multi-step agent workflows.
+
+    \item \textbf{Quantifying type safety}: Develop metrics that predict prompting success.
+
+    \item \textbf{Context type checking}: Build tools that verify context type safety before inference.
+\end{enumerate}
+
+\subsection{Broader Implications}
+
+The type-safe context engineering framework suggests:
+
+\begin{enumerate}
+    \item \textbf{Context is code}: Prompts should be treated with the same rigor as programs.
+
+    \item \textbf{Types predict tractability}: Problems with type-safe formulations are more amenable to reliable LLM solutions.
+
+    \item \textbf{Verification complements generation}: Type checking (validation) is as important as term construction (inference).
+\end{enumerate}
+
+%==============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+%==============================================================================
+
+\subsection{Summary}
+
+We have presented a type-theoretic framework for context engineering, inspired by insights from protein folding:
+
+\begin{enumerate}
+    \item \textbf{Contexts are types}: Prompts specify constraints on valid responses.
+
+    \item \textbf{Responses are terms}: Model outputs are inhabitants of context types.
+
+    \item \textbf{Inference is proof search}: The model searches for valid terms.
+
+    \item \textbf{Type safety predicts success}: Well-constrained contexts yield reliable behavior.
+
+    \item \textbf{Chaperone systems improve reliability}: Validation and retry mechanisms enforce type safety.
+\end{enumerate}
+
+\subsection{The Deeper Insight}
+
+Just as protein folding is tractable because Anfinsen's dogma guarantees a unique solution exists, context engineering succeeds when contexts are designed to have unique (or nearly unique) valid responses.
+
+The framework provides both explanatory power---why certain prompting techniques work---and predictive power---when prompting will succeed or fail. It connects the empirical practice of prompt engineering to well-established concepts in programming language theory.
+
+\subsection{Call to Action}
+
+We encourage practitioners to:
+\begin{enumerate}
+    \item Think of prompts as type specifications
+    \item Design contexts to be type-safe (sufficiently constrained)
+    \item Implement validation (type checking) for critical applications
+    \item Use the framework to diagnose and fix prompting failures
+\end{enumerate}
+
+Context engineering is not magic---it is applied type theory.
+
+%==============================================================================
+\section*{Acknowledgments}
+%==============================================================================
+
+We thank the AlphaFold team for demonstrating that type-safe problems can be solved by learned systems, inspiring this framework. We thank the programming languages community for developing the type-theoretic foundations we build upon.
+
+\bibliographystyle{plainnat}
+\begin{thebibliography}{99}
+
+\bibitem[Anfinsen(1973)]{anfinsen1973principles}
+Anfinsen, C.B. (1973).
+\newblock Principles that govern the folding of protein chains.
+\newblock \emph{Science}, 181(4096), 223--230.
+
+\bibitem[Bai et al.(2022)]{bai2022constitutional}
+Bai, Y., et al. (2022).
+\newblock Constitutional AI: Harmlessness from AI Feedback.
+\newblock \emph{arXiv:2212.08073}.
+
+\bibitem[Guidance(2023)]{guidance2023}
+Guidance (2023).
+\newblock A guidance language for controlling large language models.
+\newblock \url{https://github.com/guidance-ai/guidance}.
+
+\bibitem[Gulwani et al.(2017)]{gulwani2017program}
+Gulwani, S., Polozov, O., \& Singh, R. (2017).
+\newblock Program Synthesis.
+\newblock \emph{Foundations and Trends in Programming Languages}, 4(1-2), 1--119.
+
+\bibitem[Jumper et al.(2021)]{jumper2021highly}
+Jumper, J., et al. (2021).
+\newblock Highly accurate protein structure prediction with AlphaFold.
+\newblock \emph{Nature}, 596, 583--589.
+
+\bibitem[Liu et al.(2023)]{liu2023pre}
+Liu, P., et al. (2023).
+\newblock Pre-train, Prompt, and Predict: A Systematic Survey of Prompting Methods in Natural Language Processing.
+\newblock \emph{ACM Computing Surveys}, 55(9), 1--35.
+
+\bibitem[Long(2025)]{long2025typesafe}
+Long, M. (2025).
+\newblock The Protein Folding Problem as Type Inference: Why AlphaFold Works.
+\newblock \emph{YonedaAI Research Report}.
+
+\bibitem[Martin-L\"{o}f(1984)]{martinlof1984intuitionistic}
+Martin-L\"{o}f, P. (1984).
+\newblock \emph{Intuitionistic Type Theory}.
+\newblock Bibliopolis.
+
+\bibitem[Montague(1970)]{montague1970universal}
+Montague, R. (1970).
+\newblock Universal Grammar.
+\newblock \emph{Theoria}, 36(3), 373--398.
+
+\bibitem[Ouyang et al.(2022)]{ouyang2022training}
+Ouyang, L., et al. (2022).
+\newblock Training language models to follow instructions with human feedback.
+\newblock \emph{Advances in Neural Information Processing Systems}, 35.
+
+\bibitem[Reynolds \& McDonell(2021)]{reynolds2021prompt}
+Reynolds, L., \& McDonell, K. (2021).
+\newblock Prompt Programming for Large Language Models: Beyond the Few-Shot Paradigm.
+\newblock \emph{Extended Abstracts of the 2021 CHI Conference}.
+
+\bibitem[Wadler(2015)]{wadler2015propositions}
+Wadler, P. (2015).
+\newblock Propositions as types.
+\newblock \emph{Communications of the ACM}, 58(12), 75--84.
+
+\bibitem[Willard \& Louf(2023)]{willard2023efficient}
+Willard, B.T., \& Louf, R. (2023).
+\newblock Efficient Guided Generation for Large Language Models.
+\newblock \emph{arXiv:2307.09702}.
+
+\end{thebibliography}
+
+\newpage
+\appendix
+
+\section{Extended Correspondence Table}
+\label{app:correspondence}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}p{5cm}p{5cm}p{4cm}@{}}
+\toprule
+\textbf{Context Engineering} & \textbf{Type Theory} & \textbf{Protein Folding} \\
+\midrule
+Context / Prompt & Type specification & Amino acid sequence \\
+Valid response & Term inhabiting type & Native structure \\
+Model inference & Proof search & Folding process \\
+Constraints in prompt & Typing rules & Thermodynamic constraints \\
+Format requirements & Refinement types & Geometric constraints \\
+Examples (few-shot) & Type annotations & MSA co-evolution \\
+System prompt & Base type / context & Environment \\
+Chain-of-thought & Step-wise proof & Folding pathway \\
+Tool definitions & Function signatures & Catalytic sites \\
+Temperature = 0 & Deterministic & Energy minimization \\
+Hallucination & Ill-typed term & Misfolded protein \\
+Prompt injection & Constraint violation & Prion templating \\
+Output validation & Type checking & Chaperone validation \\
+Retry on failure & Proof search retry & Chaperone reset \\
+\bottomrule
+\end{tabular}
+\caption{Extended three-way correspondence}
+\end{table}
+
+\section{Formal Type System Sketch}
+\label{app:formal}
+
+We sketch a formal type system for context engineering.
+
+\subsection{Syntax}
+
+\begin{align*}
+\text{Context } c &::= \mathsf{role}(r) \mid \mathsf{task}(t) \mid \mathsf{constraint}(k) \mid \mathsf{example}(e) \mid c_1 ; c_2 \\
+\text{Response Type } \tau &::= \mathsf{Text} \mid \mathsf{JSON}(\sigma) \mid \mathsf{Code}(L) \mid \tau_1 \wedge \tau_2 \mid \tau \text{ where } \phi \\
+\text{Response } r &::= \text{string} \mid \text{json} \mid \text{code} \\
+\end{align*}
+
+\subsection{Typing Rules}
+
+The core typing rules are:
+
+\textbf{Response Introduction:}
+\[
+\frac{c \text{ specifies constraints } K \quad r \text{ satisfies } K}{\Gamma; c \vdash r : \response(c)}
+\]
+
+\textbf{Context Composition:}
+\[
+\frac{c_1 \vdash r : \tau_1 \quad c_2 \vdash r : \tau_2}{c_1; c_2 \vdash r : \tau_1 \wedge \tau_2}
+\]
+
+\textbf{Refinement:}
+\[
+\frac{c \vdash r : \tau \quad r \text{ satisfies } \phi}{c \vdash r : \tau \text{ where } \phi}
+\]
+
+\subsection{Type Safety}
+
+\begin{theorem}[Progress]
+If $\Gamma; c \vdash r : \tau$ is derivable, then either:
+\begin{enumerate}
+    \item $r$ is a canonical response, or
+    \item The model can take a generation step
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Preservation]
+If $\Gamma; c \vdash r : \tau$ and $r \to r'$, then $\Gamma; c \vdash r' : \tau$.
+\end{theorem}
+
+These are idealized; real models do not satisfy them exactly.
+
+\section{Example: Type-Safe Agent Design}
+\label{app:agent}
+
+\begin{lstlisting}[language=Python]
+from typing import TypedDict, Literal
+from pydantic import BaseModel
+
+# Define response types
+class ToolCall(BaseModel):
+    tool: Literal["search", "calculate", "code"]
+    arguments: dict
+
+class AgentResponse(BaseModel):
+    thought: str  # Chain of thought
+    action: Literal["call_tool", "respond"]
+    tool_call: ToolCall | None
+    response: str | None
+
+# Type-safe agent context
+AGENT_CONTEXT = """
+You are a helpful assistant with access to tools.
+
+RESPONSE FORMAT (required):
+{
+  "thought": "your reasoning",
+  "action": "call_tool" | "respond",
+  "tool_call": {"tool": "...", "arguments": {...}} | null,
+  "response": "final answer" | null
+}
+
+TOOLS:
+- search(query: str) -> str: Search the web
+- calculate(expression: str) -> float: Evaluate math
+- code(language: str, code: str) -> str: Run code
+
+CONSTRAINTS:
+- If action is "call_tool", tool_call must be non-null
+- If action is "respond", response must be non-null
+- Thought must explain reasoning
+"""
+
+def validated_agent_step(user_input: str) -> AgentResponse:
+    prompt = f"{AGENT_CONTEXT}\n\nUser: {user_input}"
+    response = model.generate(prompt)
+    # Type check: will raise if invalid
+    return AgentResponse.model_validate_json(response)
+\end{lstlisting}
+
+The Pydantic model serves as the type specification; `model_validate_json` is the type checker.
+
+\end{document}
